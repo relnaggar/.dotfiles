@@ -126,6 +126,17 @@ nnoremap <Leader>a :g/./ normal gqq<CR>:nohlsearch<CR>
 nnoremap <Leader>[ :lprevious<CR>
 nnoremap <Leader>] :lnext<CR>
 
+" bracket/unbracketo
+function! ToggleMarkdownBulletBrackets()
+  call setline('.', substitute(
+        \ getline('.'),
+        \ '^\(\s*[*+-]\s\)\(\[\s*\(.\{-}\)\s*\]\|\(.*\)\)$',
+        \ '\=submatch(1) . (submatch(3) != "" ? submatch(3) : "[ " . submatch(4) . " ]")',
+        \ ''))
+endfunction
+
+nnoremap <leader>. :call ToggleMarkdownBulletBrackets()<CR>
+
 " force mapping of W to save
 autocmd VimEnter * :command W write
 
