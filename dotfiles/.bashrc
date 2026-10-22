@@ -4,6 +4,9 @@ export BASH_SILENCE_DEPRECATION_WARNING=1
 # Homebrew
 eval "$(/opt/homebrew/bin/brew shellenv)"
 
+# personal scripts
+export PATH="$HOME/bin:$PATH"
+
 # bash prompt
 SC="\e["
 CYAN="${SC}36m"
