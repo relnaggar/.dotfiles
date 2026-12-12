@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+"""Unmute and set output volume to 100 if a Clock.app alarm will go off later today.
+
+Run each morning by ~/Library/LaunchAgents/com.ramsey.alarm-volume.plist.
+Reads the alarms from the Clock app's preferences mirror
+(~/Library/Preferences/com.apple.mobiletimerd.plist), which, unlike the Core Data
+store in its group container, is readable from launchd without Full Disk Access.
+
+An alarm counts when it is enabled and
+  * repeats on today's weekday (MTAlarmRepeatSchedule bitmask: Mon=1 ... Sun=64), or
+  * is a one-off (schedule 0) — it fires at its next hh:mm, which from the morning is today,
+and its time today is still ahead of now, and it is not skipped past then.
+
+  alarm-volume            set the volume if an alarm is due today
+  alarm-volume --dry-run  only say what it would do
+"""
+import datetime as dt
+import os
+import plistlib
+import subprocess
+import sys
+
+PLIST = os.path.expanduser("~/Library/Preferences/com.apple.mobiletimerd.plist")
+
+
+def alarms():
+    with open(PLIST, "rb") as f:
+        data = plistlib.load(f)
+    for entry in data.get("MTAlarms", {}).get("MTAlarms", []):
+        yield entry.get("$MTAlarm", entry)
+
+
+def due_today(alarm, now):
+    if not alarm.get("MTAlarmEnabled"):
+        return None
+    at = now.replace(hour=alarm["MTAlarmHour"], minute=alarm["MTAlarmMinute"],
+                     second=0, microsecond=0)
+    if at <= now:
+        return None
+    schedule = alarm.get("MTAlarmRepeatSchedule", 0)
+    if schedule and not schedule & (1 << now.weekday()):
+        return None
+    keep_off = alarm.get("MTAlarmKeepOffUntilDate")
+    if keep_off and keep_off.replace(tzinfo=dt.timezone.utc).astimezone() > at.astimezone():
+        return None
+    return at
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    now = dt.datetime.now()
+    due = [t for t in (due_today(a, now) for a in alarms()) if t]
+    if not due:
+        print(f"{now:%a %H:%M}: no alarm today, volume left alone")
+        return
+    print(f"{now:%a %H:%M}: alarm at {min(due):%H:%M}, setting volume to 100")
+    if not dry:
+        subprocess.run(["/usr/bin/osascript", "-e", "set volume without output muted",
+                        "-e", "set volume output volume 100"], check=True)
+
+
+if __name__ == "__main__":
+    main()
